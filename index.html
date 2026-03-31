@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>中日自动实时翻译</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --line: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --accent: #2563eb;
+      --accent-soft: #dbeafe;
+      --danger: #dc2626;
+      --ok: #16a34a;
+      --shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: var(--text);
+      background: linear-gradient(180deg, #f8fafc 0%, #eef2ff 100%);
+    }
+    .wrap {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 30px;
+      letter-spacing: 0.01em;
+    }
+    .sub {
+      margin: 10px 0 18px;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      border: 1px solid var(--line);
+      background: rgba(255,255,255,0.8);
+      border-radius: 999px;
+      padding: 8px 12px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      background: #94a3b8;
+    }
+    .dot.live {
+      background: var(--ok);
+      box-shadow: 0 0 0 6px rgba(22, 163, 74, 0.15);
+    }
+    button {
+      appearance: none;
+      border: 0;
+      border-radius: 14px;
+      padding: 12px 18px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.08s ease, opacity 0.2s ease;
+      box-shadow: var(--shadow);
+    }
+    button:hover { transform: translateY(-1px); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+    .primary { background: var(--accent); color: white; }
+    .danger { background: var(--danger); color: white; }
+    .ghost { background: white; color: var(--text); border: 1px solid var(--line); box-shadow: none; }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+    .card {
+      background: rgba(255,255,255,0.92);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      box-shadow: var(--shadow);
+      padding: 16px;
+      min-height: 220px;
+    }
+    .label {
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+    .box {
+      font-size: 24px;
+      line-height: 1.7;
+      white-space: pre-wrap;
+      word-break: break-word;
+      min-height: 150px;
+    }
+    .tip {
+      margin-top: 8px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .history {
+      margin-top: 16px;
+      background: rgba(255,255,255,0.92);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      box-shadow: var(--shadow);
+      padding: 16px;
+    }
+    .history-list {
+      margin-top: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      max-height: 420px;
+      overflow: auto;
+    }
+    .item {
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 12px;
+      background: #fff;
+    }
+    .meta {
+      color: var(--muted);
+      font-size: 12px;
+      margin-bottom: 8px;
+    }
+    .rowtext { line-height: 1.7; white-space: pre-wrap; word-break: break-word; }
+    .rowtext + .rowtext { margin-top: 8px; }
+    .placeholder { color: #94a3b8; }
+    .footer {
+      margin-top: 16px;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.6;
+    }
+    @media (max-width: 860px) {
+      .grid { grid-template-columns: 1fr; }
+      .box { font-size: 21px; min-height: 120px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>中日自动实时翻译</h1>
+    <div class="sub">自动识别中文或日语，并翻译成另一种语言。保留历史记录，适合部署到 Vercel 后直接通过网址使用。</div>
+
+    <div class="toolbar">
+      <div class="status"><span id="statusDot" class="dot"></span><span id="statusText">未连接</span></div>
+      <button id="connectBtn" class="primary">开始</button>
+      <button id="stopBtn" class="danger" disabled>停止</button>
+      <button id="clearCurrentBtn" class="ghost">清空当前</button>
+      <button id="clearHistoryBtn" class="ghost">清空历史</button>
+    </div>
+
+    <div class="grid">
+      <section class="card">
+        <div class="label">听到的原文</div>
+        <div id="sourceBox" class="box placeholder">点击“开始”后说中文或日语。</div>
+        <div class="tip">系统会自动判断你刚才说的是中文还是日语。</div>
+      </section>
+      <section class="card">
+        <div class="label">翻译结果</div>
+        <div id="targetBox" class="box placeholder">翻译会在这里显示，并通过语音播报。</div>
+        <div class="tip">尽量用完整短句，停顿自然一点，效果会更稳。</div>
+      </section>
+    </div>
+
+    <section class="history">
+      <div class="label">历史记录</div>
+      <div id="historyList" class="history-list"></div>
+    </section>
+
+    <div class="footer">需要 HTTPS 或 localhost 才能使用麦克风。部署到 Vercel 后默认就是 HTTPS。</div>
+  </div>
+
+  <script>
+    const connectBtn = document.getElementById('connectBtn');
+    const stopBtn = document.getElementById('stopBtn');
+    const clearCurrentBtn = document.getElementById('clearCurrentBtn');
+    const clearHistoryBtn = document.getElementById('clearHistoryBtn');
+    const sourceBox = document.getElementById('sourceBox');
+    const targetBox = document.getElementById('targetBox');
+    const historyList = document.getElementById('historyList');
+    const statusText = document.getElementById('statusText');
+    const statusDot = document.getElementById('statusDot');
+
+    let pc = null;
+    let dc = null;
+    let micStream = null;
+    let remoteAudio = null;
+    let currentSource = '';
+    let currentTarget = '';
+    let finalizing = false;
+    let lastSavedKey = '';
+
+    function setStatus(text, live = false) {
+      statusText.textContent = text;
+      statusDot.classList.toggle('live', !!live);
+    }
+
+    function escapeHtml(text) {
+      return String(text)
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#39;');
+    }
+
+    function updateBox(el, text, placeholder) {
+      if (!text) {
+        el.textContent = placeholder;
+        el.classList.add('placeholder');
+      } else {
+        el.textContent = text;
+        el.classList.remove('placeholder');
+      }
+    }
+
+    function renderCurrent() {
+      updateBox(sourceBox, currentSource.trim(), '点击“开始”后说中文或日语。');
+      updateBox(targetBox, currentTarget.trim(), '翻译会在这里显示，并通过语音播报。');
+    }
+
+    function addHistoryItem(source, target) {
+      const src = (source || '').trim();
+      const dst = (target || '').trim();
+      if (!src && !dst) return;
+      const key = `${src}__${dst}`;
+      if (key === lastSavedKey) return;
+      lastSavedKey = key;
+
+      const item = document.createElement('div');
+      item.className = 'item';
+      item.innerHTML = `
+        <div class="meta">${escapeHtml(new Date().toLocaleTimeString())}</div>
+        <div class="rowtext"><strong>原文：</strong>${escapeHtml(src || '（空）')}</div>
+        <div class="rowtext"><strong>翻译：</strong>${escapeHtml(dst || '（空）')}</div>
+      `;
+      historyList.prepend(item);
+    }
+
+    function resetCurrent() {
+      currentSource = '';
+      currentTarget = '';
+      finalizing = false;
+      renderCurrent();
+    }
+
+    function handleRealtimeEvent(event) {
+      switch (event.type) {
+        case 'session.created':
+        case 'session.updated':
+          setStatus('已连接，正在监听', true);
+          break;
+
+        case 'input_audio_buffer.speech_started':
+          if (finalizing) resetCurrent();
+          setStatus('检测到说话中…', true);
+          break;
+
+        case 'input_audio_buffer.speech_stopped':
+          setStatus('已收到语音，正在翻译…', true);
+          break;
+
+        case 'conversation.item.input_audio_transcription.delta':
+          currentSource += event.delta || '';
+          renderCurrent();
+          break;
+
+        case 'conversation.item.input_audio_transcription.completed':
+          currentSource = event.transcript || currentSource;
+          renderCurrent();
+          break;
+
+        case 'response.output_audio_transcript.delta':
+          currentTarget += event.delta || '';
+          renderCurrent();
+          break;
+
+        case 'response.output_audio_transcript.done':
+          currentTarget = event.transcript || currentTarget;
+          renderCurrent();
+          break;
+
+        case 'response.done':
+          finalizing = true;
+          addHistoryItem(currentSource, currentTarget);
+          setStatus('已完成，继续监听中', true);
+          break;
+
+        case 'error':
+          console.error('Realtime error:', event);
+          setStatus(`出错：${event.error?.message || '未知错误'}`, false);
+          break;
+
+        default:
+          break;
+      }
+    }
+
+    async function connect() {
+      connectBtn.disabled = true;
+      setStatus('正在连接…', false);
+
+      try {
+        pc = new RTCPeerConnection();
+        remoteAudio = document.createElement('audio');
+        remoteAudio.autoplay = true;
+        pc.ontrack = (e) => {
+          remoteAudio.srcObject = e.streams[0];
+        };
+
+        dc = pc.createDataChannel('oai-events');
+        dc.addEventListener('open', () => {
+          setStatus('数据通道已打开，正在监听', true);
+        });
+        dc.addEventListener('message', (e) => {
+          try {
+            const event = JSON.parse(e.data);
+            handleRealtimeEvent(event);
+          } catch (err) {
+            console.error('Failed to parse event:', err, e.data);
+          }
+        });
+        dc.addEventListener('close', () => {
+          setStatus('数据通道已关闭', false);
+        });
+
+        micStream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            channelCount: 1,
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true
+          }
+        });
+
+        for (const track of micStream.getTracks()) {
+          pc.addTrack(track, micStream);
+        }
+
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+
+        const response = await fetch('/api/session', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ sdp: offer.sdp })
+        });
+
+        if (!response.ok) {
+          throw new Error(await response.text() || '会话初始化失败');
+        }
+
+        const answerSdp = await response.text();
+        await pc.setRemoteDescription({ type: 'answer', sdp: answerSdp });
+
+        stopBtn.disabled = false;
+        connectBtn.disabled = true;
+        setStatus('已连接，正在监听', true);
+      } catch (error) {
+        console.error(error);
+        setStatus(`连接失败：${error.message || '未知错误'}`, false);
+        cleanup();
+      }
+    }
+
+    function cleanup() {
+      try { if (dc) dc.close(); } catch {}
+      try { if (pc) pc.close(); } catch {}
+      try {
+        if (micStream) micStream.getTracks().forEach((track) => track.stop());
+      } catch {}
+      dc = null;
+      pc = null;
+      micStream = null;
+      remoteAudio = null;
+      stopBtn.disabled = true;
+      connectBtn.disabled = false;
+      setStatus('已停止', false);
+    }
+
+    connectBtn.addEventListener('click', connect);
+    stopBtn.addEventListener('click', cleanup);
+    clearCurrentBtn.addEventListener('click', resetCurrent);
+    clearHistoryBtn.addEventListener('click', () => {
+      historyList.innerHTML = '';
+      lastSavedKey = '';
+    });
+    window.addEventListener('beforeunload', cleanup);
+    renderCurrent();
+  </script>
+</body>
+</html>
